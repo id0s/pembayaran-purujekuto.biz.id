@@ -55,6 +55,24 @@
                 </div>
                 <span class="text-sm font-semibold tracking-tight text-white">PurujekutoPay</span>
                 <span class="text-[11px] font-mono text-zinc-500 border border-zinc-800 px-1.5 py-0.5 rounded">Shopee Partner</span>
+                <button @click="checkShopeeHealth"
+                        :title="shopeeHealth.message || 'Klik untuk cek ulang koneksi Shopee Partner'"
+                        class="inline-flex items-center gap-1.5 text-[11px] font-mono px-2 py-0.5 rounded-full border transition-colors"
+                        :class="shopeeHealth.status === 'healthy'
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                            : (shopeeHealth.status === 'unhealthy'
+                                ? 'border-rose-500/30 bg-rose-500/10 text-rose-400'
+                                : 'border-zinc-700 bg-zinc-900 text-zinc-400')">
+                    <span class="w-1.5 h-1.5 rounded-full"
+                          :class="shopeeHealth.status === 'healthy'
+                              ? 'bg-emerald-400'
+                              : (shopeeHealth.status === 'unhealthy'
+                                  ? 'bg-rose-400'
+                                  : 'bg-zinc-400 animate-pulse')"></span>
+                    <span>
+                        {{ shopeeHealth.status === 'healthy' ? 'Healthy' : (shopeeHealth.status === 'unhealthy' ? 'Unhealthy' : 'Checking...') }}
+                    </span>
+                </button>
             </div>
 
             <div class="flex items-center gap-4">
@@ -247,9 +265,26 @@
                     <span class="text-zinc-500">Kota:</span>
                     <span class="text-zinc-300">PEKALONGAN</span>
                 </div>
-                <div class="flex justify-between pt-1">
+                <div class="flex justify-between py-1 border-b border-zinc-900/60">
                     <span class="text-zinc-500">Mode QRIS:</span>
                     <span class="text-emerald-400">Dinamis (Auto) & Statis (Manual)</span>
+                </div>
+                <div class="flex justify-between items-center pt-1">
+                    <span class="text-zinc-500">Shopee Partner:</span>
+                    <button @click="checkShopeeHealth"
+                            :title="shopeeHealth.message || 'Klik untuk cek ulang'"
+                            class="inline-flex items-center gap-1.5 font-medium transition-colors"
+                            :class="shopeeHealth.status === 'healthy'
+                                ? 'text-emerald-400'
+                                : (shopeeHealth.status === 'unhealthy' ? 'text-rose-400' : 'text-zinc-400')">
+                        <span class="w-1.5 h-1.5 rounded-full"
+                              :class="shopeeHealth.status === 'healthy'
+                                  ? 'bg-emerald-400'
+                                  : (shopeeHealth.status === 'unhealthy' ? 'bg-rose-400' : 'bg-zinc-400 animate-pulse')"></span>
+                        <span v-if="shopeeHealth.status === 'healthy'">Healthy ({{ shopeeHealth.latency_ms }}ms)</span>
+                        <span v-else-if="shopeeHealth.status === 'unhealthy'">Unhealthy</span>
+                        <span v-else>Checking...</span>
+                    </button>
                 </div>
             </div>
 
@@ -270,6 +305,33 @@
         setup() {
             const trackSection = ref(null);
             const progress = ref(0);
+            const shopeeHealth = ref({
+                status: 'checking',
+                healthy: false,
+                message: 'Mengecek koneksi Shopee Partner...',
+                latency_ms: null
+            });
+
+            const checkShopeeHealth = async () => {
+                shopeeHealth.value.status = 'checking';
+                try {
+                    const res = await fetch('<?= base_url('payment/health') ?>');
+                    const data = await res.json();
+                    shopeeHealth.value = {
+                        status: data.healthy ? 'healthy' : 'unhealthy',
+                        healthy: Boolean(data.healthy),
+                        message: data.message || '',
+                        latency_ms: data.latency_ms ?? null
+                    };
+                } catch (e) {
+                    shopeeHealth.value = {
+                        status: 'unhealthy',
+                        healthy: false,
+                        message: 'Gagal menghubungi endpoint health check.',
+                        latency_ms: null
+                    };
+                }
+            };
 
             // Jarak maksimal steker di pinggir layar
             const maxDistance = 350;
@@ -305,6 +367,7 @@
             onMounted(() => {
                 window.addEventListener('scroll', handleScroll, { passive: true });
                 handleScroll();
+                checkShopeeHealth();
             });
 
             onUnmounted(() => {
@@ -317,7 +380,9 @@
                 leftDistance,
                 rightDistance,
                 isSparking,
-                isConnected
+                isConnected,
+                shopeeHealth,
+                checkShopeeHealth
             };
         }
     }).mount('#app');

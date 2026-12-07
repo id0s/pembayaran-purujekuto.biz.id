@@ -278,6 +278,41 @@ class ShopeePayService {
     }
 
     /**
+     * Cek apakah koneksi ke Shopee Partner healthy atau tidak
+     */
+    public function checkHealth(): array {
+        $start = microtime(true);
+
+        try {
+            $res = $this->getTransactionList(1, 24);
+            $latencyMs = (int) round((microtime(true) - $start) * 1000);
+            $isHealthy = ($res['status'] ?? '') === 'success';
+
+            return [
+                'healthy'    => $isHealthy,
+                'status'     => $isHealthy ? 'healthy' : 'unhealthy',
+                'message'    => $isHealthy
+                    ? 'Koneksi ke Shopee Partner sehat.'
+                    : ($res['message'] ?? 'Koneksi ke Shopee Partner tidak sehat.'),
+                'code'       => $res['code'] ?? ($isHealthy ? 0 : null),
+                'latency_ms' => $latencyMs,
+                'checked_at' => date('Y-m-d H:i:s'),
+            ];
+        } catch (\Throwable $e) {
+            $latencyMs = (int) round((microtime(true) - $start) * 1000);
+
+            return [
+                'healthy'    => false,
+                'status'     => 'unhealthy',
+                'message'    => 'Gagal mengecek koneksi Shopee Partner: ' . $e->getMessage(),
+                'code'       => null,
+                'latency_ms' => $latencyMs,
+                'checked_at' => date('Y-m-d H:i:s'),
+            ];
+        }
+    }
+
+    /**
      * Verifikasi otomatis mutasi QRIS Shopee Partner untuk pesanan tertentu
      */
     public function verifyOrderPayment(array $order) {

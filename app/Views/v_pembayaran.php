@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pembayaran ShopeePay / QRIS — <?= esc($merchant_name ?? 'ZHAR STORE - GADGET') ?></title>
+    <title>Pembayaran QRIS <?= esc($provider_label ?? 'GoPay Merchant') ?> — <?= esc($merchant_name ?? 'Zharstore') ?></title>
     
     <!-- Google Fonts: Geist -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -65,8 +65,9 @@
         <div class="p-6 pb-4 border-b border-zinc-800/80">
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="h-9 w-9 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500 font-bold text-xs font-mono">
-                        SP
+                    <div class="h-9 w-9 rounded-xl border flex items-center justify-center font-bold text-xs font-mono"
+                         :class="providerCode === 'GP' ? 'bg-sky-500/10 border-sky-500/20 text-sky-400' : 'bg-orange-500/10 border-orange-500/20 text-orange-500'">
+                        <?= esc($provider_code ?? 'GP') ?>
                     </div>
                     <div>
                         <h2 class="text-sm font-semibold tracking-tight text-white flex items-center gap-1.5">
@@ -76,10 +77,25 @@
                     </div>
                 </div>
                 
-                <span class="inline-flex items-center gap-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 px-2.5 py-0.5 text-[11px] font-mono text-orange-400">
-                    <span class="h-1.5 w-1.5 rounded-full bg-orange-400 animate-pulse"></span>
-                    Shopee Partner
-                </span>
+                <button type="button"
+                        @click="checkShopeeHealth"
+                        :title="shopeeHealth.message || ('Klik untuk cek ulang koneksi ' + providerLabel)"
+                        class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-mono transition-colors"
+                        :class="shopeeHealth.status === 'healthy'
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                            : (shopeeHealth.status === 'unhealthy'
+                                ? 'border-rose-500/30 bg-rose-500/10 text-rose-400'
+                                : 'border-orange-500/30 bg-orange-500/10 text-orange-400')">
+                    <span class="h-1.5 w-1.5 rounded-full"
+                          :class="shopeeHealth.status === 'healthy'
+                              ? 'bg-emerald-400'
+                              : (shopeeHealth.status === 'unhealthy'
+                                  ? 'bg-rose-400'
+                                  : 'bg-orange-400 animate-pulse')"></span>
+                    <span>
+                        {{ providerLabel }} · {{ shopeeHealth.status === 'healthy' ? 'Healthy' : (shopeeHealth.status === 'unhealthy' ? 'Unhealthy' : 'Checking...') }}
+                    </span>
+                </button>
             </div>
 
             <!-- Countdown & Order Ref -->
@@ -102,8 +118,22 @@
         <!-- ======================= -->
         <div v-if="orderStatus === 'pending'" class="p-6 space-y-5">
             
-            <!-- FORM INPUT NOMINAL SENDIRI SEBELUM BAYAR -->
-            <div class="p-4 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-3">
+            <!-- NOMINAL TERKUNCI (ORDER TOKO) VS EDITABLE (DEMO STANDALONE) -->
+            <div v-if="isLocked" class="p-4 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-mono text-zinc-400 uppercase tracking-wider">Total Tagihan</span>
+                    <span class="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-mono text-emerald-400">
+                        Nominal Terkunci
+                    </span>
+                </div>
+                <div class="text-2xl font-bold text-white font-mono tracking-tight">
+                    {{ formatRupiah(inputAmount) }}
+                </div>
+                <div class="text-xs text-zinc-400 truncate">{{ produk }}</div>
+            </div>
+
+            <!-- FORM INPUT NOMINAL SENDIRI SEBELUM BAYAR (HANYA MODE DEMO) -->
+            <div v-else class="p-4 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-3">
                 <div class="flex items-center justify-between">
                     <label class="text-[11px] font-mono text-zinc-400 uppercase tracking-wider">
                         Atur Nominal Bayar:
@@ -156,12 +186,10 @@
             <!-- TAMPILAN QRIS (DINAMIS / STATIS) -->
             <div class="space-y-4">
                 <div class="flex flex-col items-center justify-center">
-                    <div class="relative p-3.5 bg-white rounded-xl shadow-lg border border-zinc-200">
+                    <div class="p-4 bg-white rounded-xl shadow-lg border border-zinc-200 flex flex-col items-center gap-2">
                         <div id="qrcode" class="flex items-center justify-center"></div>
-                        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-                            <div class="bg-white/95 px-2 py-0.5 rounded shadow text-[10px] font-bold text-zinc-800 border border-zinc-200 tracking-wider font-mono">
-                                {{ qrisMode === 'dinamis' ? 'QRIS DYNAMIC' : 'QRIS STATIC' }}
-                            </div>
+                        <div class="text-[10px] font-bold text-zinc-700 tracking-wider font-mono uppercase">
+                            {{ qrisMode === 'dinamis' ? 'QRIS DYNAMIC · AUTO NOMINAL' : 'QRIS STATIC' }}
                         </div>
                     </div>
 
@@ -192,8 +220,8 @@
                 </div>
             </div>
 
-            <!-- Testing Simulator -->
-            <div class="pt-2 border-t border-zinc-800/50 flex items-center justify-between">
+            <!-- Testing Simulator (hanya untuk mode demo non-locked) -->
+            <div v-if="!isLocked" class="pt-2 border-t border-zinc-800/50 flex items-center justify-between">
                 <span class="text-[10px] text-zinc-500 font-mono">Dev Testing:</span>
                 <button @click="simulatePayment" 
                         :disabled="simulating"
@@ -244,14 +272,14 @@
 
             <button @click="backToHome"
                     class="w-full inline-flex items-center justify-center rounded-lg bg-zinc-100 hover:bg-white text-zinc-900 font-medium px-4 py-2.5 text-xs shadow transition-colors">
-                Kembali ke Beranda / Toko
+                Kembali ke KodosShop
             </button>
         </div>
 
     </div>
 
     <div class="mt-4 text-center text-[11px] text-zinc-600 font-mono">
-        Dicetak resmi untuk merchant ShopeePay 93600918
+        <?= esc($footer_text ?? 'Dicetak resmi untuk merchant GoPay 93600914') ?>
     </div>
 
 </div>
@@ -261,10 +289,15 @@
 
     createApp({
         setup() {
-            // Data Resmi ZHAR STORE - GADGET dari QRIS Asli Shopee Partner
+            // Data Resmi Merchant dari QRIS Aktif (GoPay Merchant / Shopee Partner)
             const orderId      = ref('<?= esc($order_id) ?>');
             const inputAmount  = ref(<?= (int)$total_bayar ?>);
-            const officialStatic = '00020101021126610016ID.CO.SHOPEE.WWW01189360091800241576270208241576270303UBE51440014ID.CO.QRIS.WWW0215ID10266377936410303UBE5204481253033605802ID5910Zhar store6010PEKALONGAN61055111162070703A0163041111';
+            const isLocked      = ref(<?= !empty($is_locked) ? 'true' : 'false' ?>);
+            const returnUrl     = ref(<?= json_encode($return_url ?? 'https://kodosshop.diaplikasi.com/', JSON_UNESCAPED_SLASHES) ?>);
+            const providerLabel = ref(<?= json_encode($provider_label ?? 'GoPay Merchant', JSON_UNESCAPED_SLASHES) ?>);
+            const providerCode  = ref(<?= json_encode($provider_code ?? 'GP', JSON_UNESCAPED_SLASHES) ?>);
+            const healthUrl     = <?= json_encode($health_url ?? base_url('api/gopay/health'), JSON_UNESCAPED_SLASHES) ?>;
+            const officialStatic = <?= json_encode($qris_statis ?? '', JSON_UNESCAPED_SLASHES) ?>;
             
             const qrisStatis   = ref(officialStatic);
             const qrisDinamis  = ref('<?= addslashes($qris_dinamis) ?>');
@@ -286,31 +319,37 @@
                 return (crc & 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
             };
 
-            // Rakit string QRIS dinamis langsung dari QRIS Statis Resmi ZHAR STORE
+            // Rakit string QRIS dinamis dengan parser TLV EMVCo yang aman (tidak merusak NMID)
             const buildClientDynamicQris = (amount) => {
-                let base = officialStatic;
-                const pos63 = base.lastIndexOf('6304');
-                if (pos63 !== -1) base = base.substring(0, pos63);
-
-                // Ubah tipe inisiasi ke dinamis (12)
-                base = base.replace('010211', '010212');
-
-                const pos58 = base.indexOf('5802ID');
-                let part1 = pos58 !== -1 ? base.substring(0, pos58) : base;
-                let part2 = pos58 !== -1 ? base.substring(pos58) : '';
-
-                // Buang tag 54 lama jika ada
-                const pos54 = part1.indexOf('54');
-                if (pos54 !== -1) {
-                    const len54 = parseInt(part1.substring(pos54 + 2, pos54 + 4), 10);
-                    part1 = part1.substring(0, pos54) + part1.substring(pos54 + 4 + len54);
+                const qris = String(officialStatic || '').trim();
+                const tags = [];
+                let i = 0;
+                while (i + 4 <= qris.length) {
+                    const tag = qris.substring(i, i + 2);
+                    const valLen = parseInt(qris.substring(i + 2, i + 4), 10);
+                    if (Number.isNaN(valLen) || valLen < 0 || i + 4 + valLen > qris.length) break;
+                    let val = qris.substring(i + 4, i + 4 + valLen);
+                    i += 4 + valLen;
+                    if (tag === '63' || tag === '54') continue;
+                    if (tag === '01' && val === '11') val = '12';
+                    tags.push([tag, val]);
                 }
 
-                // Tambahkan tag 54 nominal baru
                 const amountStr = String(amount);
-                const tag54 = '54' + String(amountStr.length).padStart(2, '0') + amountStr;
+                let inserted = false;
+                let rebuilt = '';
+                for (const [tag, val] of tags) {
+                    if (!inserted && tag === '58') {
+                        rebuilt += '54' + String(amountStr.length).padStart(2, '0') + amountStr;
+                        inserted = true;
+                    }
+                    rebuilt += tag + String(val.length).padStart(2, '0') + val;
+                }
+                if (!inserted) {
+                    rebuilt += '54' + String(amountStr.length).padStart(2, '0') + amountStr;
+                }
 
-                const fullWithoutCrc = part1 + tag54 + part2 + '6304';
+                const fullWithoutCrc = rebuilt + '6304';
                 return fullWithoutCrc + calculateCrc16(fullWithoutCrc);
             };
 
@@ -360,6 +399,34 @@
             const orderStatus  = ref('pending');
             const remainingSeconds = ref(15 * 60);
             const simulating   = ref(false);
+            const shopeeHealth = ref({
+                status: 'checking',
+                healthy: false,
+                message: 'Mengecek koneksi ' + providerLabel.value + '...',
+                latency_ms: null
+            });
+
+            const checkShopeeHealth = async () => {
+                shopeeHealth.value.status = 'checking';
+                try {
+                    const res = await fetch(healthUrl);
+                    const data = await res.json();
+                    const isHealthy = Boolean(data.api ? data.api.healthy : data.healthy);
+                    shopeeHealth.value = {
+                        status: isHealthy ? 'healthy' : 'unhealthy',
+                        healthy: isHealthy,
+                        message: (data.api ? data.api.message : data.message) || '',
+                        latency_ms: (data.api ? data.api.latency_ms : data.latency_ms) ?? null
+                    };
+                } catch (e) {
+                    shopeeHealth.value = {
+                        status: 'unhealthy',
+                        healthy: false,
+                        message: 'Gagal menghubungi endpoint health check.',
+                        latency_ms: null
+                    };
+                }
+            };
 
             // Toast State
             const toast = ref({ show: false, message: '' });
@@ -396,8 +463,8 @@
                     qrContainer.innerHTML = "";
                     new QRCode(qrContainer, {
                         text: activeQrisData.value,
-                        width: 220,
-                        height: 220,
+                        width: 240,
+                        height: 240,
                         colorDark: "#000000",
                         colorLight: "#ffffff",
                         correctLevel: QRCode.CorrectLevel.M
@@ -435,6 +502,7 @@
                         clearInterval(pollInterval);
                         clearInterval(timerInterval);
                         showToast("Pembayaran Berhasil Dikonfirmasi!");
+                        setTimeout(() => { backToHome(); }, 3000);
                     } else if (data.status === 'expired') {
                         orderStatus.value = 'expired';
                         clearInterval(pollInterval);
@@ -467,13 +535,14 @@
             };
 
             const backToHome = () => {
-                window.location.href = '<?= base_url('checkout') ?>';
+                window.location.href = returnUrl.value || 'https://kodosshop.diaplikasi.com/';
             };
 
             onMounted(() => {
                 // Generate QR awal
                 qrisDinamis.value = buildClientDynamicQris(inputAmount.value);
                 renderQr();
+                checkShopeeHealth();
 
                 pollInterval = setInterval(checkStatus, 3000);
                 timerInterval = setInterval(() => {
@@ -495,6 +564,10 @@
             return {
                 orderId,
                 inputAmount,
+                isLocked,
+                returnUrl,
+                providerLabel,
+                providerCode,
                 quickNominals,
                 isUpdatingAmount,
                 qrisDinamis,
@@ -507,6 +580,8 @@
                 formattedTimer,
                 toast,
                 simulating,
+                shopeeHealth,
+                checkShopeeHealth,
                 onAmountChanged,
                 setQuickAmount,
                 switchMode,
